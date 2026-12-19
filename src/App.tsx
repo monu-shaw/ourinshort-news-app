@@ -1,4 +1,4 @@
-import React, { useEffect, useState } from 'react'
+import React, { useCallback, useEffect, useState } from 'react'
 import './App.css'
 import ScrollableCard, { items } from './scroll'
 import axios from 'axios'
@@ -6,40 +6,69 @@ import axios from 'axios'
 function App():React.ReactNode {
   const [count, setCount] = useState<items[]>(new Array<items>())
   const [loading, setLoading] = useState(true)
-  const [er, setEr] = useState(false)
-  useEffect(()=>{
-    axios("/.netlify/functions/articles").then(r=>{
-      if(r.data.status === 200){
-        setCount(r.data.article)
+  const [error, setError] = useState('')
+
+  const loadArticles = useCallback(async () => {
+    setLoading(true)
+    setError('')
+
+    try {
+      const response = await axios('/.netlify/functions/articles')
+      if (response.data.status === 200) {
+        setCount(response.data.article)
+      } else {
+        setError('The news feed could not be loaded.')
       }
+    } catch (err) {
+      const message = err instanceof Error ? err.message : 'Unknown error'
+      console.error(message)
+      setError('The news feed could not be loaded. Please check your connection and try again.')
+    } finally {
       setLoading(false)
-    }).catch(err=>{
-      console.log(err.message);
-      setEr(true)
-      setLoading(false)
-      
-    })
-  },[])
+    }
+  }, [])
+
+  useEffect(() => {
+    void loadArticles()
+  }, [loadArticles])
+
   if(loading){
-   return(<div className="flex flex-col justify-center items-center h-screen overflow-y-auto snap-y snap-mandatory">
-      <h1 className='text-3xl'>Loading...</h1>
-    </div>)
+    return (
+      <main className="feed-state" aria-busy="true" aria-live="polite">
+        <div className="loading-card" aria-label="Loading news articles">
+          <div className="skeleton skeleton-image" />
+          <div className="skeleton skeleton-source" />
+          <div className="skeleton skeleton-title" />
+          <div className="skeleton skeleton-line" />
+          <div className="skeleton skeleton-line short" />
+        </div>
+      </main>
+    )
   }
-  if(er){
-    return(<div className="flex flex-col justify-center items-center h-screen overflow-y-auto snap-y snap-mandatory">
-       <h1 className='text-3xl'>Error Occured</h1>
-     </div>)
-   }
+
+  if(error){
+    return (
+      <main className="feed-state">
+        <div className="error-card" role="alert">
+          <h1>Couldn’t load the news</h1>
+          <p>{error}</p>
+          <button type="button" onClick={() => void loadArticles()}>
+            Try again
+          </button>
+        </div>
+      </main>
+    )
+  }
+
   return (
-    <div className="flex flex-col items-center h-screen overflow-y-auto snap-y snap-mandatory scroll-smooth">
-      {count.map((i)=>(
-          <ScrollableCard item={i} />
+    <main className="news-feed" aria-label="Latest news">
+      {count.map((item, index)=>(
+          <ScrollableCard
+            key={`${item.url ?? item.title ?? 'article'}-${index}`}
+            item={item}
+          />
       ))}
-       <button
-        className="fixed z-90 bottom-10 right-8 bg-transparent w-20 h-20 rounded-full drop-shadow-lg flex justify-center items-center text-white text-4xl hover:bg-blue-700 hover:drop-shadow-2xl hover:animate-bounce duration-300">
-         <a href="https://monu-shaw.github.io/portfolio/" target='_blank'><i className="bi bi-github"></i></a> 
-        </button>
-    </div>
+    </main>
   )
 }
 
